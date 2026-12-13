@@ -128,6 +128,7 @@ type DiskTemperature struct {
 // TemperatureStats 汇总 CPU、GPU 与各磁盘的温度。
 // 温度读取较慢（WMI / nvidia-smi），由后台低频刷新并缓存。
 type TemperatureStats struct {
+	CPUStatus       string  `json:"cpu_status,omitempty"`
 	CPUPowerAvail   bool    `json:"cpu_power_avail"`
 	CPUPower        float64 `json:"cpu_power_w"`
 	ACPITemp        float64 `json:"acpi_temp"`
@@ -1178,8 +1179,23 @@ func startDiscovery(port string) {
 	fmt.Printf("发现服务已启动：UDP %d（手机可自动发现本机）\n", discoverPort)
 }
 
+// Set only when building the standalone flight edition.
+var flightDefaults string
+
+func applyFlightDefaults() {
+	if flightDefaults != "1" {
+		return
+	}
+	for key, value := range map[string]string{"MONITOR_FLIGHT": "1", "MONITOR_LAN": "0"} {
+		if _, ok := os.LookupEnv(key); !ok {
+			_ = os.Setenv(key, value)
+		}
+	}
+}
+
 // main 程序入口：预热传感器 → 启动后台采样 → 注册路由 → 监听端口 → 阻塞等待退出。
 func main() {
+	applyFlightDefaults()
 	// 端口可由环境变量覆盖，默认 8765
 	port := os.Getenv("MONITOR_PORT")
 	if port == "" {
@@ -1196,7 +1212,6 @@ func main() {
 	snapshot.Store(collectStats())           // 先产出首个快照，前端连上即可展示
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go pollPackage(ctx)
 	go samplerLoop(ctx)     // 后台周期采样，与 HTTP 服务并行
 	go temperatureLoop(ctx) // 后台低频刷新温度缓存
 	go diskIOLoop(ctx)      // 磁盘吞吐独立刷新，失败时保留上一帧
@@ -1239,6 +1254,15 @@ func main() {
 		log.Fatalf("监听失败：%v", err)
 	}
 	startFlight(ctx)
+	go pollPackage(ctx)
+	exitMonitor := func() {
+		cancel()
+		select {
+		case <-packageDone:
+		case <-time.After(400 * time.Millisecond):
+		}
+		os.Exit(0)
+	}
 	go func() {
 		if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("监听失败：%v", err)
@@ -1277,11 +1301,11 @@ func main() {
 		go func() {
 			for {
 				if runGUI() || !traySupported {
-					os.Exit(0) // 托盘退出/窗口异常/无托盘平台关窗
+					exitMonitor() // 托盘退出/窗口异常/无托盘平台关窗
 				}
 				select {
 				case <-trayQuitCh:
-					os.Exit(0)
+					exitMonitor()
 				case <-trayShowCh:
 					// 托盘「打开监控界面」：重建窗口，gio 事件泵仍在主协程
 				}

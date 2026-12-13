@@ -120,13 +120,15 @@ Windows 端负责采集数据并通过 SSE 实时推送，Android 端自动发�
 
 ## 构建 Windows 程序
 
-需要 Windows、PowerShell 和与 `go.mod` 兼容的 Go 版本。
+完整构建需要 Windows x64、PowerShell、与 `go.mod` 兼容的 Go 和 .NET 8 SDK。首次构建需访问 NuGet。只构建原有 Go 功能可使用 `.\scripts\build.ps1 -WithoutSensors`。
 
 ```powershell
 .\scripts\build.ps1
 ```
 
 产物为 `bin\monitor.exe`。脚本使用项目内的 `.gocache`，并校验生成文件为不会弹出控制台黑框的 Windows GUI 程序。Web 页面已经嵌入 EXE，无需额外复制。
+
+完整构建内置 LibreHardwareMonitorLib 和 .NET 运行时。读取 CPU 封装温度和功耗需要 PawnIO 和管理员权限。未安装时可选择下载签名驱动或跳过。要构建默认记录历史、仅监听本机的独立版本，运行 `.\scripts\build.ps1 -Output bin\monitor-flight.exe`，详见[驱动和单文件说明](docs/flight.md)。
 
 运行测试：
 

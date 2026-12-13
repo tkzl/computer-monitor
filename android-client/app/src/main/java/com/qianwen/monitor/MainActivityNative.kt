@@ -454,6 +454,8 @@ class MainActivityNative : Activity() {
             val power = if (temperature.optBoolean("cpu_power_avail")) String.format(" %.1fW", temperature.optDouble("cpu_power_w")) else ""
             val gpuTemp = temperature.optDouble("gpu_temp", 0.0)
             tvTempCpu.text = (if (cpuTemp > 0) String.format("%.1f°C", cpuTemp) else "N/A") + power
+            val cpuStatus = temperature.optString("cpu_status")
+            if (cpuStatus.isNotEmpty()) tvTempCpu.append("\n$cpuStatus")
             val zone = temperature.optDouble("acpi_temp", if (acpi) temperature.optDouble("cpu_temp") else 0.0)
             if (zone > 0) tvTempCpu.append(String.format("\nACPI %.1f°C", zone))
             tvTempGpu.text = if (gpuTemp > 0) String.format("%.1f°C", gpuTemp) else "N/A"

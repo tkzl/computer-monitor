@@ -1,5 +1,8 @@
 # Go build products and caches
 /bin/
+/tools/MonitorSensors/bin/
+/tools/MonitorSensors/obj/
+/cmd/monitor/sensor-runtime.zip
 /.gocache/
 __debug_bin*
 *.exe

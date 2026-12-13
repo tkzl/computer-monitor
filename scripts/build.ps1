@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$Output = "bin\monitor.exe"
+    [string]$Output = "bin\monitor.exe",
+    [switch]$WithoutSensors
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,7 +22,16 @@ $env:GOCACHE = $cachePath
 Push-Location $projectRoot
 try {
     Write-Host "Building Windows GUI executable..." -ForegroundColor Cyan
-    & go build -trimpath '-ldflags=-H=windowsgui -s -w' -o $outputPath .\cmd\monitor
+    $tags = @()
+    if (-not $WithoutSensors) {
+        & "$PSScriptRoot/pack-sensors.ps1"
+        $tags = @('-tags=lhm')
+    }
+    $linkFlags = '-H=windowsgui -s -w'
+    if ((Split-Path $outputPath -Leaf) -eq 'monitor-flight.exe') {
+        $linkFlags += ' -X main.flightDefaults=1'
+    }
+    & go build @tags -trimpath "-ldflags=$linkFlags" -o $outputPath .\cmd\monitor
     if ($LASTEXITCODE -ne 0) {
         throw "go build failed with exit code $LASTEXITCODE."
     }

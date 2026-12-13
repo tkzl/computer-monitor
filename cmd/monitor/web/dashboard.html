@@ -303,6 +303,7 @@
           <div class="temp-item">
             <div class="temp-label">CPU Package</div>
             <div class="temp-value" id="temp-cpu">-</div>
+            <div class="temp-label" id="cpu-status" hidden></div>
           </div>
         </div>
         <div class="temp-disks" id="temp-disks"></div>
@@ -484,7 +485,10 @@
       cpuEl.className = "temp-value";
     }
     if (temp.cpu_power_avail) cpuEl.textContent += "  " + temp.cpu_power_w.toFixed(1) + " W";
-    cpuEl.title = temp.cpu_source || "无 CPU 封装数据";
+    cpuEl.title = temp.cpu_source || temp.cpu_status || "无 CPU 封装数据";
+    var sensorStatus = document.getElementById("cpu-status");
+    sensorStatus.hidden = !temp.cpu_status;
+    sensorStatus.textContent = temp.cpu_status || "";
     var diskBox = document.getElementById("temp-disks");
     diskBox.textContent = temp.acpi_temp > 0 ? "ACPI 热区  " + temp.acpi_temp.toFixed(1) + "°C" : "";
     (temp.disks || []).forEach(function (d) {

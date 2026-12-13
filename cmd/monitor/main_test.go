@@ -61,6 +61,10 @@ func TestParseSmartTempRejectsInvalidValue(t *testing.T) {
 }
 
 func TestPackageFreshness(t *testing.T) {
+	zero := float32(0)
+	if packageReading([]packageSensor{{"/intelcpu/0/power/0", "CPU Package", "Power", &zero}}, "LibreHardwareMonitorLib", time.Now()) != nil {
+		t.Fatal("zero from inaccessible driver treated as valid power")
+	}
 	now := time.Now()
 	c, w := float32(55), float32(32.5)
 	p := packageReading([]packageSensor{{"/intelcpu/0/temperature/1", "CPU Package", "Temperature", &c}, {"/intelcpu/0/power/0", "CPU Package", "Power", &w}, {"/gpu/0/temperature/1", "CPU Package", "Temperature", &w}}, "test", now)

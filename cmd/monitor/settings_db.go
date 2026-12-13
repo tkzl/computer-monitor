@@ -25,6 +25,9 @@ func monitorDBPath() string {
 	if err == nil {
 		cleanExe := strings.ToLower(filepath.Clean(exe))
 		if !strings.Contains(cleanExe, string(os.PathSeparator)+"go-build") {
+			if flightDefaults == "1" {
+				return filepath.Join(filepath.Dir(exe), "monitor-flight.db")
+			}
 			return filepath.Join(filepath.Dir(exe), monitorDBName)
 		}
 	}

@@ -710,6 +710,9 @@ func (g *guiState) netRow(gtx layout.Context, s *Stats) layout.Dimensions {
 			layout.Rigid(g.label(12, "CPU Package", colMuted).Layout),
 			layout.Rigid(g.bold(17, cpuReading, tempColor(t.CPUTemp)).Layout),
 		}
+		if t.CPUStatus != "" {
+			children = append(children, layout.Rigid(g.label(11, t.CPUStatus, colMuted).Layout))
+		}
 		if t.ACPITemp > 0 {
 			children = append(children, layout.Rigid(g.label(11, fmt.Sprintf("ACPI 热区  %.1f°C", t.ACPITemp), colMuted).Layout))
 		}

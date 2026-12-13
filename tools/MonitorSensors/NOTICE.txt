@@ -1,0 +1,6 @@
+LibreHardwareMonitorLib 0.9.6 (unmodified), copyright LibreHardwareMonitor contributors.
+Mozilla Public License 2.0 https://mozilla.org/MPL/2.0/
+Source https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/3d331e3370efb858411f19511373eff65a218701
+The bundled .NET runtime includes LICENSE.TXT and THIRD-PARTY-NOTICES.TXT.
+NuGet dependency versions and hashes are listed in tools/MonitorSensors/packages.lock.json.
+PawnIO is an optional separate download from https://pawnio.eu/.

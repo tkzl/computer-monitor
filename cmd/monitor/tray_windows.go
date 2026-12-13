@@ -159,6 +159,7 @@ func trayRequestShow() {
 // trayRequestQuit 退出进程：先移除托盘图标（避免残留幽灵图标），
 // 再唤醒可能停在等待处的主循环；500ms 后兜底强退（窗口开着时主循环收不到信号）。
 func trayRequestQuit() {
+	stopPackage()
 	select {
 	case trayQuitCh <- struct{}{}:
 	default:
