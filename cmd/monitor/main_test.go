@@ -60,23 +60,15 @@ func TestParseSmartTempRejectsInvalidValue(t *testing.T) {
 	}
 }
 
-func TestMergeTemperaturesKeepsLastValidValues(t *testing.T) {
-	previous := &TemperatureStats{
-		CPUTempAvail: true,
-		CPUTemp:      52,
-		CPUSource:    "sensor",
-		Disks:        []DiskTemperature{{Name: "disk", Temp: 40, Avail: true}},
-		UpdatedAt:    123,
-	}
-	merged := mergeTemperatures(previous, &TemperatureStats{})
-	if !merged.CPUTempAvail || merged.CPUTemp != 52 || merged.CPUSource != "sensor" {
-		t.Fatalf("CPU last-valid value was not retained: %+v", merged)
-	}
-	if len(merged.Disks) != 1 || !merged.Disks[0].Avail || merged.Disks[0].Temp != 40 {
-		t.Fatalf("disk last-valid value was not retained: %+v", merged.Disks)
-	}
-	if merged.UpdatedAt != 123 {
-		t.Fatalf("UpdatedAt = %v, want 123", merged.UpdatedAt)
+func TestPackageFreshness(t *testing.T) {
+	now := time.Now()
+	c, w := float32(55), float32(32.5)
+	p := packageReading([]packageSensor{{"/intelcpu/0/temperature/1", "CPU Package", "Temperature", &c}, {"/intelcpu/0/power/0", "CPU Package", "Power", &w}, {"/gpu/0/temperature/1", "CPU Package", "Temperature", &w}}, "test", now)
+	var fresh, stale TemperatureStats
+	fresh.applyPackage(p, now)
+	stale.applyPackage(p, now.Add(4*time.Second))
+	if fresh.CPUTemp != 55 || fresh.CPUPower != 32.5 || stale.CPUTempAvail || stale.CPUPowerAvail {
+		t.Fatal(fresh, stale)
 	}
 }
 

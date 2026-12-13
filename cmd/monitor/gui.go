@@ -699,12 +699,19 @@ func (g *guiState) netRow(gtx layout.Context, s *Stats) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	}
 	t := s.Temperature
+	cpuReading := tempText(t.CPUTemp, t.CPUTempAvail)
+	if t.CPUPowerAvail {
+		cpuReading += fmt.Sprintf("  %.1f W", t.CPUPower)
+	}
 	tempBody := func(gtx layout.Context) layout.Dimensions {
 		children := []layout.FlexChild{
 			layout.Rigid(g.label(13, "TEMP 温度", colAccent).Layout),
 			layout.Rigid(layout.Spacer{Height: unit.Dp(8)}.Layout),
-			layout.Rigid(g.label(12, "CPU", colMuted).Layout),
-			layout.Rigid(g.bold(17, tempText(t.CPUTemp, t.CPUTempAvail), tempColor(t.CPUTemp)).Layout),
+			layout.Rigid(g.label(12, "CPU Package", colMuted).Layout),
+			layout.Rigid(g.bold(17, cpuReading, tempColor(t.CPUTemp)).Layout),
+		}
+		if t.ACPITemp > 0 {
+			children = append(children, layout.Rigid(g.label(11, fmt.Sprintf("ACPI 热区  %.1f°C", t.ACPITemp), colMuted).Layout))
 		}
 		for _, d := range t.Disks {
 			d := d

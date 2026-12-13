@@ -301,7 +301,7 @@
         <h2>温度</h2>
         <div class="temp-grid">
           <div class="temp-item">
-            <div class="temp-label">CPU</div>
+            <div class="temp-label">CPU Package</div>
             <div class="temp-value" id="temp-cpu">-</div>
           </div>
         </div>
@@ -483,8 +483,10 @@
       cpuEl.textContent = "N/A";
       cpuEl.className = "temp-value";
     }
+    if (temp.cpu_power_avail) cpuEl.textContent += "  " + temp.cpu_power_w.toFixed(1) + " W";
+    cpuEl.title = temp.cpu_source || "无 CPU 封装数据";
     var diskBox = document.getElementById("temp-disks");
-    diskBox.innerHTML = "";
+    diskBox.textContent = temp.acpi_temp > 0 ? "ACPI 热区  " + temp.acpi_temp.toFixed(1) + "°C" : "";
     (temp.disks || []).forEach(function (d) {
       var row = document.createElement("div");
       row.className = "temp-disk-row";

@@ -449,9 +449,13 @@ class MainActivityNative : Activity() {
         // 温度
         val temperature = json.optJSONObject("temperature")
         if (temperature != null) {
-            val cpuTemp = temperature.optDouble("cpu_temp", 0.0)
+            val acpi = temperature.optString("cpu_source").contains("ACPI", true)
+            val cpuTemp = if (acpi) 0.0 else temperature.optDouble("cpu_temp", 0.0)
+            val power = if (temperature.optBoolean("cpu_power_avail")) String.format(" %.1fW", temperature.optDouble("cpu_power_w")) else ""
             val gpuTemp = temperature.optDouble("gpu_temp", 0.0)
-            tvTempCpu.text = if (cpuTemp > 0) String.format("%.1f°C", cpuTemp) else "N/A"
+            tvTempCpu.text = (if (cpuTemp > 0) String.format("%.1f°C", cpuTemp) else "N/A") + power
+            val zone = temperature.optDouble("acpi_temp", if (acpi) temperature.optDouble("cpu_temp") else 0.0)
+            if (zone > 0) tvTempCpu.append(String.format("\nACPI %.1f°C", zone))
             tvTempGpu.text = if (gpuTemp > 0) String.format("%.1f°C", gpuTemp) else "N/A"
             tvTempCpu.setTextColor(tempColor(cpuTemp))
             tvTempGpu.setTextColor(tempColor(gpuTemp))

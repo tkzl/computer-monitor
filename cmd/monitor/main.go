@@ -128,8 +128,13 @@ type DiskTemperature struct {
 // TemperatureStats 汇总 CPU、GPU 与各磁盘的温度。
 // 温度读取较慢（WMI / nvidia-smi），由后台低频刷新并缓存。
 type TemperatureStats struct {
-	CPUTempAvail    bool              `json:"cpu_temp_avail"`     // CPU/整机温度是否可用
-	CPUTemp         float64           `json:"cpu_temp"`           // CPU/整机温度（℃）
+	CPUPowerAvail   bool    `json:"cpu_power_avail"`
+	CPUPower        float64 `json:"cpu_power_w"`
+	ACPITemp        float64 `json:"acpi_temp"`
+	ACPISource      string  `json:"acpi_source"`
+	sampledAt       time.Time
+	CPUTempAvail    bool              `json:"cpu_temp_avail"`     // CPU 封装温度是否可用
+	CPUTemp         float64           `json:"cpu_temp"`           // CPU 封装温度（℃）
 	GPUTempAvail    bool              `json:"gpu_temp_avail"`     // GPU 温度是否可用
 	GPUTemp         float64           `json:"gpu_temp"`           // GPU 温度（℃）
 	GPUName         string            `json:"gpu_name"`           // GPU 型号
@@ -139,7 +144,7 @@ type TemperatureStats struct {
 	GPUMemUsed      uint64            `json:"gpu_mem_used"`       // GPU 显存已用（字节）
 	GPUMemTotal     uint64            `json:"gpu_mem_total"`      // GPU 显存总量（字节）
 	Disks           []DiskTemperature `json:"disks"`              // 各磁盘温度列表
-	CPUSource       string            `json:"cpu_source"`         // CPU/整机温度传感器来源
+	CPUSource       string            `json:"cpu_source"`         // CPU 封装温度传感器来源
 	GPUSource       string            `json:"gpu_source"`         // GPU 温度传感器来源
 	UpdatedAt       float64           `json:"updated_at"`         // 最近一次取得任意新温度的 Unix 时间
 }
@@ -673,27 +678,27 @@ func collectDiskTemperatures() []DiskTemperature {
 	return out
 }
 
-// collectTemperatures 汇总 CPU/整机、GPU 与各磁盘的温度。
+// collectTemperatures 汇总 ACPI 热区、GPU 与各磁盘的温度。
 // WMI 与 nvidia-smi 调用较慢（秒级），本函数由后台低频循环调用并缓存结果。
 func collectTemperatures() *TemperatureStats {
-	out := &TemperatureStats{}
+	out := &TemperatureStats{sampledAt: time.Now()}
 
-	// 1. CPU/整机温度：优先用 gopsutil 读取 WMI 热区传感器
+	// 1. ACPI 热区温度：优先用 gopsutil 读取 WMI 热区传感器
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	if temps, err := sensors.TemperaturesWithContext(ctx); err == nil && len(temps) > 0 {
 		for _, t := range temps {
-			if t.Temperature > out.CPUTemp {
-				out.CPUTemp = t.Temperature
+			if t.Temperature > out.ACPITemp {
+				out.ACPITemp = t.Temperature
 			}
 		}
-		if out.CPUTemp > 0 {
-			out.CPUSource = "ACPI thermal zone"
+		if out.ACPITemp > 0 {
+			out.ACPISource = "ACPI thermal zone"
 		}
 	}
 	cancel()
 
 	// 如果 gopsutil 没读到，尝试直接调用 PowerShell 读取 WMI 热区
-	if out.CPUTemp <= 0 {
+	if out.ACPITemp <= 0 {
 		cmdCtx, cmdCancel := context.WithTimeout(context.Background(), 8*time.Second)
 		cmd := exec.CommandContext(cmdCtx, "powershell", "-NoProfile", "-Command",
 			"$t = Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue | Measure-Object -Property CurrentTemperature -Maximum; if ($t.Maximum) { Write-Output $t.Maximum }")
@@ -702,14 +707,11 @@ func collectTemperatures() *TemperatureStats {
 			raw := strings.TrimSpace(string(data))
 			if val, err := strconv.ParseFloat(raw, 64); err == nil && val > 0 {
 				// WMI 返回的是 Kelvin*10，转换为摄氏度
-				out.CPUTemp = round1((val / 10) - 273.15)
-				out.CPUSource = "WMI ACPI thermal zone"
+				out.ACPITemp = round1((val / 10) - 273.15)
+				out.ACPISource = "WMI ACPI thermal zone"
 			}
 		}
 		cmdCancel()
-	}
-	if out.CPUTemp > 0 {
-		out.CPUTempAvail = true
 	}
 
 	// 2. GPU 信息：调用 nvidia-smi，一次查询温度、型号、使用率、显存，取第一块卡
@@ -752,63 +754,16 @@ func collectTemperatures() *TemperatureStats {
 			break
 		}
 	}
-	if out.CPUTempAvail || out.GPUTempAvail || hasValidDiskTemp {
+	if out.ACPITemp > 0 || out.GPUTempAvail || hasValidDiskTemp {
 		out.UpdatedAt = float64(time.Now().UnixMilli()) / 1000
 	}
 	return out
 }
 
-// mergeTemperatures 在某个传感器暂时失败时保留上一份有效数据。
-func mergeTemperatures(previous, current *TemperatureStats) *TemperatureStats {
-	if previous == nil {
-		return current
-	}
-	merged := *current
-	if !merged.CPUTempAvail && previous.CPUTempAvail {
-		merged.CPUTempAvail = true
-		merged.CPUTemp = previous.CPUTemp
-		merged.CPUSource = previous.CPUSource
-	}
-	if !merged.GPUTempAvail && previous.GPUTempAvail {
-		merged.GPUTempAvail = true
-		merged.GPUTemp = previous.GPUTemp
-		merged.GPUName = previous.GPUName
-		merged.GPUSource = previous.GPUSource
-	}
-	if !merged.GPUUtilAvail && previous.GPUUtilAvail {
-		merged.GPUUtilAvail = true
-		merged.GPUUtil = previous.GPUUtil
-	}
-	if !merged.GPUMemUsedAvail && previous.GPUMemUsedAvail {
-		merged.GPUMemUsedAvail = true
-		merged.GPUMemUsed = previous.GPUMemUsed
-		merged.GPUMemTotal = previous.GPUMemTotal
-	}
-	if len(merged.Disks) == 0 && len(previous.Disks) > 0 {
-		merged.Disks = append([]DiskTemperature(nil), previous.Disks...)
-	} else if len(previous.Disks) > 0 {
-		lastByName := make(map[string]DiskTemperature, len(previous.Disks))
-		for _, disk := range previous.Disks {
-			lastByName[disk.Name] = disk
-		}
-		for i := range merged.Disks {
-			if !merged.Disks[i].Avail {
-				if last, ok := lastByName[merged.Disks[i].Name]; ok && last.Avail {
-					merged.Disks[i] = last
-				}
-			}
-		}
-	}
-	if merged.UpdatedAt == 0 {
-		merged.UpdatedAt = previous.UpdatedAt
-	}
-	return &merged
-}
-
 // temperatureLoop 后台低频刷新温度缓存，节奏由 tempInterval 控制。
 func temperatureLoop(ctx context.Context) {
 	for {
-		temperature.Store(mergeTemperatures(temperature.Load(), collectTemperatures()))
+		temperature.Store(collectTemperatures())
 		select {
 		case <-ctx.Done():
 			return
@@ -863,9 +818,10 @@ func collectStats() *Stats {
 		s.ProcessesSingle = processStats.single
 	}
 	// 温度读取较慢，使用后台低频刷新的缓存值
-	if temp := temperature.Load(); temp != nil {
+	if temp := temperature.Load(); temp != nil && now.Sub(temp.sampledAt) < 3*tempInterval {
 		s.Temperature = *temp
 	}
+	s.Temperature.applyPackage(latestPackage.Load(), time.Now())
 	if vm != nil {
 		s.Memory = MemoryStats{
 			Total:     vm.Total,
@@ -1240,6 +1196,7 @@ func main() {
 	snapshot.Store(collectStats())           // 先产出首个快照，前端连上即可展示
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	go pollPackage(ctx)
 	go samplerLoop(ctx)     // 后台周期采样，与 HTTP 服务并行
 	go temperatureLoop(ctx) // 后台低频刷新温度缓存
 	go diskIOLoop(ctx)      // 磁盘吞吐独立刷新，失败时保留上一帧
@@ -1277,8 +1234,13 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Fatalf("监听失败：%v", err)
+	}
+	startFlight(ctx)
 	go func() {
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("监听失败：%v", err)
 		}
 	}()

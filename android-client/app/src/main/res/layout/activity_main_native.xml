@@ -416,7 +416,7 @@
                 android:layout_marginTop="8dp"
                 android:fontFamily="monospace"
                 android:letterSpacing="0.15"
-                android:text="CPU"
+                android:text="CPU Package"
                 android:textColor="@color/muted"
                 android:textSize="11sp" />
 

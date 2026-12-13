@@ -9,6 +9,9 @@ coverage.out
 coverage.html
 
 # Runtime data
+flight-logs/
+flight-error.txt
+flight-diagnosis-error.txt
 monitor.db
 monitor.db-shm
 monitor.db-wal
@@ -55,3 +58,4 @@ AGENTS.md
 Thumbs.db
 Desktop.ini
 $RECYCLE.BIN/
+monitor-flight.db*
